@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from aurestia_plugin import youtube
+from aurestia_plugin import web, youtube
 from aurestia_plugin.catalogue import PAGE, Catalogue
 from aurestia_plugin.run import Setup
 from aurestia_plugin.server import Server
@@ -331,3 +331,42 @@ def test_pages_need_no_token_but_everything_else_does(served, music):
     assert call("/changes")[0] == 401
     with pytest.raises(json.JSONDecodeError):
         call("/setup")
+
+
+def test_a_slow_site_is_asked_twice_and_remembered():
+    asked = []
+
+    def slow(key):
+        asked.append(key)
+        time.sleep(0.6 if len(asked) == 1 else 0.05)
+        return len(asked)
+
+    patient = web.Patient(slow, wait_s=2, second_after_s=0.1)
+    begun = time.monotonic()
+    assert patient.get("a") == 2 and time.monotonic() - begun < 0.59, "the second one was faster"
+    assert patient.get("a") and len(asked) == 2, "asked no more"
+
+
+def test_an_answer_that_comes_too_late_is_there_the_next_time():
+    def slow(key):
+        time.sleep(0.4)
+        return key
+
+    patient = web.Patient(slow, wait_s=0.15, second_after_s=9)
+    with pytest.raises(PluginError, match="very slow"):
+        patient.get("a")
+    time.sleep(0.4)
+    begun = time.monotonic()
+    assert patient.get("a") == "a" and time.monotonic() - begun < 0.1
+
+
+def test_a_site_that_says_no_is_believed_the_second_time():
+    asked = []
+
+    def no(key):
+        asked.append(key)
+        raise PluginError("notFound", "no such song")
+
+    with pytest.raises(PluginError, match="no such song"):
+        web.Patient(no, wait_s=2, second_after_s=9).get("a")
+    assert len(asked) == 2

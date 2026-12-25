@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import Any
 
 import requests
@@ -39,3 +43,56 @@ def get_text(http: requests.Session, url: str) -> str:
         return reply.text
     except requests.RequestException as error:
         raise PluginError("unavailable", "the site did not answer") from error
+
+
+class Patient:
+    """Answers of a site that sometimes takes half a minute, for an app that waits twenty seconds.
+
+    A second request starts when the first one is slow, and the first answer counts. Both go on after the app has
+    given up, so that its next try finds the answer here.
+    """
+
+    def __init__(
+        self, ask: Callable[[str], Any], wait_s: float = 17.0, second_after_s: float = 4.0, keep_s: float = 300.0
+    ):
+        self._ask = ask
+        self._wait_s = wait_s
+        self._second_after_s = second_after_s
+        self._keep_s = keep_s
+        self._pool = ThreadPoolExecutor(8, thread_name_prefix="patient")
+        self._lock = threading.Lock()
+        self._running: dict[str, list[Future[Any]]] = {}
+        self._known: dict[str, tuple[float, Any]] = {}
+
+    def _start(self, key: str) -> None:
+        def work() -> Any:
+            answer = self._ask(key)
+            with self._lock:
+                now = time.monotonic()
+                self._known = {k: v for k, v in self._known.items() if v[0] > now}
+                self._known[key] = (now + self._keep_s, answer)
+            return answer
+
+        self._running.setdefault(key, []).append(self._pool.submit(work))
+
+    def get(self, key: str) -> Any:
+        begun = time.monotonic()
+        while True:
+            with self._lock:
+                known = self._known.get(key)
+                if known and known[0] > time.monotonic():
+                    self._running.pop(key, None)
+                    return known[1]
+                running = [one for one in self._running.get(key, []) if not (one.done() and one.exception() is None)]
+                self._running[key] = running
+                passed = time.monotonic() - begun
+                failed = [one for one in running if one.done()]
+                if failed and len(failed) == len(running) and len(running) >= 2:
+                    self._running.pop(key, None)
+                    raise failed[-1].exception() or PluginError("unavailable", "the site did not answer")
+                if not running or (len(running) == 1 and (failed or passed >= self._second_after_s)):
+                    self._start(key)
+                waiting = [one for one in self._running[key] if not one.done()]
+            if passed >= self._wait_s:
+                raise PluginError("unavailable", "the site is very slow right now", 3_000)
+            wait(waiting, timeout=min(0.5, self._wait_s - passed), return_when=FIRST_COMPLETED)

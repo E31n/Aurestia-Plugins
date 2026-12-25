@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from aurestia_plugin.catalogue import Catalogue
 from aurestia_plugin.run import Setup, run
 from aurestia_plugin.source import PluginError, Source, track
-from aurestia_plugin.web import get_json, get_text, session
+from aurestia_plugin.web import Patient, get_json, get_text, session
 
 API = "https://monster-siren.hypergryph.com/api"
 CODECS = {"wav": ("wav", "audio/wav"), "mp3": ("mp3", "audio/mpeg"), "flac": ("flac", "audio/flac")}
@@ -26,6 +26,7 @@ class MonsterSiren(Source):
 
     def __init__(self, setup: Setup):
         self._http = session()
+        self._details = Patient(lambda id: self._get(f"song/{id}", timeout=(20, 40)))
         self._songs = Catalogue(setup.data / "catalogue.json", self._load)
 
     def _get(self, path: str, **more: Any) -> Any:
@@ -75,11 +76,10 @@ class MonsterSiren(Source):
     def _song(self, id: str) -> dict[str, Any]:
         if not id.isdigit():
             raise PluginError("notFound", "no such song")
-        # The app waits 20 s for a stream. Three tries fit into that.
-        return self._get(f"song/{id}", timeout=(2.5, 3.8))
+        return self._details.get(id)
 
     def stream(self, id: str, max_kbps: int | None, accept: list[str]) -> dict[str, Any]:
-        # The address is signed and runs out, so it is asked for each time.
+        # The address is signed and runs out, so it is kept for minutes only.
         url = self._song(id)["sourceUrl"]
         ending = urlsplit(url).path.rsplit(".", 1)[-1].lower()
         codec, mime = CODECS.get(ending, ("other", "application/octet-stream"))

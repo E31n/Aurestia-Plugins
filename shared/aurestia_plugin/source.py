@@ -46,7 +46,7 @@ class Page:
 class Source:
     id: ClassVar[str]
     name: ClassVar[str]
-    version: ClassVar[str] = "0.1.0"
+    version: ClassVar[str] = "0.2.0"
     capabilities: ClassVar[tuple[str, ...]] = ()
     indexable: ClassVar[bool] = False
 
