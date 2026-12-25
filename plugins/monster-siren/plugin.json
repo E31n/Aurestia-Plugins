@@ -1,14 +1,13 @@
 {
   "id": "monster-siren",
   "name": "Monster Siren Records",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "author": "Aurestia plugins",
   "icon": "album",
   "description": "The whole catalogue in your library, with lossless sound and lyrics.",
-  "run": [
-    "uv",
-    "run",
-    "--quiet",
-    "main.py"
+  "main": "main.js",
+  "hosts": [
+    "monster-siren.hypergryph.com",
+    "*.hycdn.cn"
   ]
 }

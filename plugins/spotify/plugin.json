@@ -1,15 +1,16 @@
 {
   "id": "spotify",
   "name": "Spotify",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "author": "Aurestia plugins",
   "icon": "music-note",
   "description": "Your liked songs, albums and playlists, and search. The sound comes from YouTube Music.",
-  "run": [
-    "uv",
-    "run",
-    "--quiet",
-    "main.py"
+  "main": "main.js",
+  "hosts": [
+    "api.spotify.com",
+    "accounts.spotify.com",
+    "music.youtube.com",
+    "www.youtube.com"
   ],
   "page": "/setup",
   "settings": [

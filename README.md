@@ -8,16 +8,13 @@
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/). Then:
+1. In Aurestia: **Settings, Plugins, Open the plugin folder**.
+2. Paste folders from `plugins/` into it.
+3. **Look again**, and switch on what you want.
 
-```sh
-python install.py            # all of them
-python install.py spotify    # only one
-```
+Nothing else has to be installed. `python install.py` copies all of them for you.
 
-This copies them into the plugin folder. In Aurestia open **Settings, Plugins**, choose **Look again** and switch on what you want. The first start fetches what a plugin needs, which takes up to a minute.
-
-By hand it is the same: each plugin is a folder with a `plugin.json`, a program, and a copy of `shared/aurestia_plugin`.
+A plugin runs in a sandbox: it reaches the sites named in its `plugin.json`, and never your files or other programs.
 
 ## Spotify
 
@@ -27,27 +24,22 @@ Spotify wants everybody who uses its Web API to have an app of their own there. 
 2. Enter the redirect address the page shows, and choose Web API.
 3. Copy the client ID into the settings of the plugin, open its page again and sign in.
 
-Spotify gives other apps no sound. A song is looked for on YouTube Music by title, artist and length, and played from there. What is not found there cannot be played. Playlists of other people stay out, because Spotify does not show their songs to other apps.
-
-The sign-in is kept in the plugin's data folder in a file only you can read. It allows reading your library, nothing else.
+Spotify gives other apps no sound. A song is looked for on YouTube Music by title, artist and length, and played from there. What is not found there cannot be played. Playlists of other people stay out, because Spotify does not show their songs to other apps. The sign-in is kept in the keychain of your computer and allows reading your library, nothing else.
 
 ## Good to know
 
 - Monster Siren uses the address its own web site uses. It is not documented, so it can change. It is slow outside China, which is why the catalogue is kept.
-- When YouTube stops playing: `uv cache clean yt-dlp`, then switch the plugin off and on.
+- YouTube gives the sound only to some of its own apps, and changes which. When songs stop playing, look at `APPS` in `js/youtube.js`: yt-dlp keeps a list of them in `yt_dlp/extractor/youtube/_base.py`.
 - No sound is stored. The terms of the sites apply to you.
 
 ## Write one
 
-A plugin can be written in any language. Aurestia starts the program named in `run` with these in its environment:
+A folder with `plugin.json` and `main.js`. Everything a script can use is in Aurestia's `plan/contracts/09`; Monster Siren is the example to begin with.
 
-| Name | What it is |
-|---|---|
-| `AURESTIA_PLUGIN_PORT` | Listen on this port of `127.0.0.1` |
-| `AURESTIA_PLUGIN_TOKEN` | Every request brings it as `Authorization: Bearer …`, except `GET /manifest` |
-| `AURESTIA_PLUGIN_DATA` | A folder for your files |
-| `AURESTIA_PLUGIN_SETTINGS` | A JSON object with a text for each setting of `plugin.json` |
+`js/` has the parts that several plugins share. `python bundle.py` puts them into each `main.js` between their marks, so that a plugin is always one file.
 
-In Python, take `shared/aurestia_plugin`: one class with the methods of `Source`, and `run(...)`. `plugins/youtube-music/main.py` is the shortest example.
+`node --test` runs the plugins with a made-up internet. For the real one, in the checkout of Aurestia:
 
-`uv run pytest` needs no network.
+```sh
+AURESTIA_TRY=…/plugins/youtube-music AURESTIA_ASK="/search?q=a" cargo test -p au-engine --lib try_a_plugin -- --ignored --nocapture
+```

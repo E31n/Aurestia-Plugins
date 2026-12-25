@@ -1,4 +1,7 @@
-"""Puts plugins into the plugin folder of Aurestia: `python install.py [name ...] [--to FOLDER]`."""
+"""Copies plugins into the plugin folder of Aurestia: `python install.py [name ...] [--to FOLDER]`.
+
+Copying the folders in `plugins/` by hand does the same.
+"""
 
 import argparse
 import os
@@ -19,15 +22,6 @@ def plugin_folder() -> Path:
     return root / "plugins"
 
 
-def install(name: str, folder: Path) -> Path:
-    """Each one gets a copy of what they share, so that a folder can be passed on by itself."""
-    to = folder / name
-    skip = shutil.ignore_patterns("__pycache__")
-    shutil.copytree(HERE / "plugins" / name, to, dirs_exist_ok=True, ignore=skip)
-    shutil.copytree(HERE / "shared" / "aurestia_plugin", to / "aurestia_plugin", dirs_exist_ok=True, ignore=skip)
-    return to
-
-
 def main() -> None:
     names = sorted(entry.name for entry in (HERE / "plugins").iterdir() if (entry / "plugin.json").is_file())
     parser = argparse.ArgumentParser(description=__doc__)
@@ -39,7 +33,8 @@ def main() -> None:
         parser.error(f"there is no {', '.join(sorted(unknown))}")
     folder = args.to or plugin_folder()
     for name in args.names or names:
-        print(install(name, folder))
+        shutil.copytree(HERE / "plugins" / name, folder / name, dirs_exist_ok=True)
+        print(folder / name)
 
 
 if __name__ == "__main__":
