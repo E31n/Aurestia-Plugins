@@ -19,6 +19,8 @@ LOCAL = {"127.0.0.1", "localhost", "[::1]"}
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # The app asks all sources at once when it starts. Five, the default, turns some of them away.
+    request_queue_size = 64
 
     def __init__(self, address: tuple[str, int], sources: Iterable[Source], token: str | None = None):
         super().__init__(address, Handler)

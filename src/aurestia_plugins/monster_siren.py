@@ -72,7 +72,8 @@ class MonsterSiren(Source):
     def _song(self, id: str) -> dict[str, Any]:
         if not id.isdigit():
             raise PluginError("notFound", "no such song")
-        return self._get(f"song/{id}", timeout=(4, 6))
+        # The app waits 20 s for a stream. Three tries fit into that.
+        return self._get(f"song/{id}", timeout=(2.5, 3.8))
 
     def stream(self, id: str, max_kbps: int | None, accept: list[str]) -> dict[str, Any]:
         # The address is signed and runs out, so it is asked for each time.
