@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hmac
 import json
 import logging
@@ -35,6 +36,10 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "aurestia-plugins"
     timeout = 60
 
+    def handle(self) -> None:
+        with contextlib.suppress(ConnectionError):
+            super().handle()
+
     def do_GET(self) -> None:
         self._answer("GET")
 
@@ -52,11 +57,15 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("%s %s", method, urlsplit(self.path).path)
             status, reply = 500, {"code": "unavailable", "message": "the plugin failed", "retryAfterMs": None}
         data = json.dumps(reply, ensure_ascii=False).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except ConnectionError:
+            # The app did not want to wait, or was closed.
+            self.close_connection = True
 
     def _body(self) -> dict[str, Any]:
         length = self.headers.get("Content-Length", "0")
