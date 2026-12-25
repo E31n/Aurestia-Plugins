@@ -33,13 +33,14 @@ test("every plugin is one whole file", () => {
 test("Monster Siren keeps its catalogue and gives it page by page", async () => {
   const songs = Array.from({ length: 900 }, (_, n) => ({ cid: String(n), name: ` Song ${n} `, albumCid: String(n >> 1), artists: [] }));
   const albums = Array.from({ length: 450 }, (_, n) => ({ cid: String(n), name: `Album ${n}`, artistes: ["Siren"], coverUrl: "https://web.hycdn.cn/a.jpg" }));
-  const { made, asked } = await plugin("monster-siren", url => {
+  const { made, asked, store } = await plugin("monster-siren", url => {
     if (url.endsWith("/albums")) return [200, { code: 0, data: albums }];
     if (url.endsWith("/songs")) return [200, { code: 0, data: { list: songs } }];
     if (url.endsWith("/song/3")) return [200, { code: 0, data: { sourceUrl: "https://res01.hycdn.cn/x/3.WAV?k=1", lyricUrl: null } }];
     return [200, { code: 1, data: null }];
   });
-  assert.equal(made.health().ok, false);
+  store.set("catalogue", { fetchedAt: Date.now(), tracks: [] });
+  assert.equal(made.health().ok, false, "that is from an older version");
   assert.throws(() => made.search({ query: "song", limit: 5 }), { code: "unavailable" });
   made.refresh();
   made.refresh();

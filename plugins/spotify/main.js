@@ -208,11 +208,17 @@ function choose(formats, agent, maxKbps, accept) {
 const CATALOGUE = "catalogue";
 const PAGE = 400;
 
+/** Another version of the plugin may have left something else there. */
+function kept() {
+  const found = aurestia.store.get(CATALOGUE);
+  return Array.isArray(found?.songs) && found.revision ? found : null;
+}
+
 const catalogue = {
   /** `load` gives all songs. It runs when the ones we have are older than `hours`. */
   refresh(hours, load) {
     const now = Date.now();
-    if (now - (aurestia.store.get(CATALOGUE)?.fetchedAt ?? 0) < hours * 3600_000) return;
+    if (now - (kept()?.fetchedAt ?? 0) < hours * 3600_000) return;
     const songs = load();
     if (!songs.length) throw aurestia.error("unavailable", "there are no songs yet");
     const revision = aurestia.sha256(JSON.stringify(songs)).slice(0, 8).map(byte => byte.toString(16).padStart(2, "0")).join("");
@@ -220,11 +226,11 @@ const catalogue = {
     console.log(`${songs.length} songs`);
   },
   forget: () => aurestia.store.delete(CATALOGUE),
-  health: () => aurestia.store.get(CATALOGUE) ? { ok: true } : { ok: false, message: "The songs are still being fetched. Try again in a minute." },
+  health: () => kept() ? { ok: true } : { ok: false, message: "The songs are still being fetched. Try again in a minute." },
   get() {
-    const kept = aurestia.store.get(CATALOGUE);
-    if (!kept) throw aurestia.error("unavailable", "the songs are still being fetched", 15_000);
-    return kept;
+    const found = kept();
+    if (!found) throw aurestia.error("unavailable", "the songs are still being fetched", 15_000);
+    return found;
   },
   find: id => catalogue.get().songs.find(song => song.id === id) ?? null,
   /** Every word must be somewhere. Titles that begin with the text come first. */
@@ -473,7 +479,7 @@ function video(id) {
 
 function track(id) {
   ready();
-  const known = aurestia.store.get(CATALOGUE)?.songs.find(one => one.id === id);
+  const known = kept()?.songs.find(one => one.id === id);
   if (known) return known;
   const one = isId(id) ? song(get(`tracks/${id}`)) : null;
   if (!one) throw aurestia.error("notFound", "no such song");
