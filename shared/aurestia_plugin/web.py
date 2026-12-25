@@ -15,7 +15,7 @@ def session() -> requests.Session:
     made = requests.Session()
     retry = Retry(total=2, backoff_factor=0.3, status_forcelist=(502, 503, 504), allowed_methods=("GET",))
     made.mount("https://", HTTPAdapter(max_retries=retry, pool_maxsize=8))
-    made.headers["User-Agent"] = "Mozilla/5.0 (compatible; aurestia-plugins)"
+    made.headers["User-Agent"] = "Mozilla/5.0 (compatible; aurestia-plugin)"
     return made
 
 

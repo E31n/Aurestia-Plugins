@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
 
@@ -34,8 +35,15 @@ def track(id: str, title: str, artists: list[str], **more: Any) -> dict[str, Any
     return base | {key: value for key, value in more.items() if value is not None}
 
 
+@dataclass
+class Page:
+    html: str = ""
+    status: int = 200
+    # Sends the browser there instead.
+    to: str | None = None
+
+
 class Source:
-    path: ClassVar[str]
     id: ClassVar[str]
     name: ClassVar[str]
     version: ClassVar[str] = "0.1.0"
@@ -79,6 +87,16 @@ class Source:
 
     def similar(self, id: str, limit: int) -> list[dict[str, Any]]:
         raise PluginError("unsupported", "this source does not know similar songs")
+
+    def playlists(self) -> list[dict[str, Any]]:
+        raise PluginError("unsupported", "this source has no playlists")
+
+    def playlist(self, id: str) -> dict[str, Any]:
+        raise PluginError("unsupported", "this source has no playlists")
+
+    def page(self, path: str, query: dict[str, str]) -> Page | None:
+        """A page for the browser. Everybody on this computer can open it, so it must not give anything away."""
+        return None
 
     def changes(self, cursor: str) -> dict[str, Any]:
         raise PluginError("unsupported", "this source cannot be indexed")

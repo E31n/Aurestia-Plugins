@@ -1,17 +1,36 @@
 """No test talks to a site. The replies are made up in the shape of the real ones."""
 
+import importlib.util
 import json
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from aurestia_plugin import youtube
+from aurestia_plugin.catalogue import PAGE, Catalogue
+from aurestia_plugin.run import Setup
+from aurestia_plugin.server import Server
+from aurestia_plugin.source import PluginError, Source, track
 
-from aurestia_plugins import monster_siren, youtube
-from aurestia_plugins.catalogue import PAGE, Catalogue
-from aurestia_plugins.server import Server
-from aurestia_plugins.source import PluginError, Source, track
+ROOT = Path(__file__).parent.parent
+
+
+def program(name):
+    """`main.py` of a plugin, which is no package."""
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / "plugins" / name / "main.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+monster_siren = program("monster-siren")
+spotify = program("spotify")
 
 ALBUMS = [{"cid": "1", "name": "Tin Harbour", "coverUrl": "https://example.org/a.png", "artistes": ["The Label"]}]
 SONGS = [
@@ -35,15 +54,15 @@ def siren(tmp_path, monkeypatch):
 
     monkeypatch.setattr(monster_siren, "get_json", answer)
     monkeypatch.setattr(monster_siren, "get_text", lambda *_: "[00:01.00]la")
-    return monster_siren.MonsterSiren(tmp_path)
+    return monster_siren.MonsterSiren(Setup(1, tmp_path))
 
 
 @pytest.fixture
 def served():
     servers = []
 
-    def start(*sources, token=None):
-        server = Server(("127.0.0.1", 0), sources, token)
+    def start(source, token=None):
+        server = Server(("127.0.0.1", 0), source, token)
         servers.append(server)
         threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -147,23 +166,7 @@ def test_youtube_songs_are_mapped():
     assert youtube.seconds_of("1:02:03") == 3723 and youtube.seconds_of("live") is None
 
 
-def test_a_single_that_is_on_the_album_comes_once(tmp_path, monkeypatch):
-    def ask(_, what, *args, **__):
-        if what == "get_artist":
-            return {"albums": {"results": [{"browseId": "album"}]}, "singles": {"results": [{"browseId": "single"}]}}
-        videos = {"album": ["aaaaaaaaaaa", "bbbbbbbbbbb"], "single": ["ccccccccccc"]}[args[0]]
-        return {
-            "title": args[0], "artists": [{"name": "Radio"}], "year": "2026",
-            "tracks": [{"videoId": v, "title": "xy"[n], "duration_seconds": 90} for n, v in enumerate(videos)],
-        }  # fmt: skip
-
-    monkeypatch.setattr(youtube.MetalScar, "_ask", ask)
-    songs = youtube.MetalScar(youtube.Player(), tmp_path).changes("")["upserts"]
-    assert [(item["id"], item["album"]) for item in songs] == [("aaaaaaaaaaa", "album"), ("bbbbbbbbbbb", "album")]
-
-
 class Small(Source):
-    path = "small"
     id = "org.example.small"
     name = "Small"
     capabilities = ("search",)
@@ -177,24 +180,154 @@ class Small(Source):
 
 def test_routes_and_errors(served):
     call = served(Small())
-    status, manifest = call("/small/manifest")
+    status, manifest = call("/manifest")
     assert status == 200 and manifest["asp"] == 1 and manifest["auth"] == "none"
-    assert call("/small/search?q=a%20b&limit=3")[1]["items"][0]["title"] == "a b"
-    assert call("/small/lyrics/1")[0] == 501
-    assert call("/other/manifest")[0] == 404
-    status, reply = call("/small/tracks/1")
+    assert call("/search?q=a%20b&limit=3")[1]["items"][0]["title"] == "a b"
+    assert call("/lyrics/1")[0] == 501
+    assert call("/other")[0] == 501
+    status, reply = call("/tracks/1")
     assert status == 500 and "secret" not in json.dumps(reply)
-    assert call("/small/stream/1", body=[1])[1]["code"] == "invalid"
+    assert call("/stream/1", body=[1])[1]["code"] == "invalid"
 
 
 def test_the_token_guards_everything_but_the_manifest(served):
     call = served(Small(), token="right")
-    assert call("/small/manifest")[1]["auth"] == "bearer"
-    assert call("/small/health")[0] == 401
-    assert call("/small/health", Authorization="Bearer wrong")[0] == 401
-    assert call("/small/health", Authorization="Bearer right")[0] == 200
+    assert call("/manifest")[1]["auth"] == "bearer"
+    assert call("/health")[0] == 401
+    assert call("/health", Authorization="Bearer wrong")[0] == 401
+    assert call("/health", Authorization="Bearer right")[0] == 200
 
 
 def test_a_foreign_name_for_this_computer_is_refused(served):
     call = served(Small())
-    assert call("/small/health", Host="evil.example:80")[0] == 401
+    assert call("/health", Host="evil.example:80")[0] == 401
+
+
+def test_every_plugin_can_be_installed(tmp_path):
+    sys.path.insert(0, str(ROOT))
+    import install
+
+    for name in ("monster-siren", "youtube-music", "spotify"):
+        folder = install.install(name, tmp_path)
+        manifest = json.loads((folder / "plugin.json").read_text(encoding="utf-8"))
+        assert manifest["id"] == name and (folder / manifest["run"][-1]).is_file()
+        assert (folder / "aurestia_plugin" / "run.py").is_file()
+
+
+CLIENT = "0" * 32
+A, B, C, LIST, OTHER = (letter * 22 for letter in "abcde")
+
+
+def entry(id, name, artist="Nobody", ms=180_000):
+    return {
+        "id": id, "type": "track", "name": name, "artists": [{"name": artist}], "duration_ms": ms, "track_number": 1,
+        "album": {"name": "Tin Harbour", "release_date": "2024-05-01", "images": [{"url": "https://example.org/c"}]},
+    }  # fmt: skip
+
+
+class Reply:
+    def __init__(self, status, body, headers=None):
+        self.status_code, self._body, self.headers = status, body, headers or {}
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise spotify.requests.HTTPError(str(self.status_code))
+
+
+class FakeSpotify:
+    """Its API in small, with the names Spotify uses since February 2026."""
+
+    def __init__(self):
+        self.asked, self.forms = [], []
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        assert headers["Authorization"] == "Bearer access"
+        path = url.removeprefix(spotify.API + "/")
+        self.asked.append((path, params))
+        pages = {
+            "me/tracks": {"items": [{"track": entry(A, "First")}], "next": f"{spotify.API}/me/tracks?offset=50"},
+            "me/tracks?offset=50": {"items": [{"track": entry(B, "Second")}, {"track": None}], "next": None},
+            "me/albums": {"items": [], "next": None},
+            "me/playlists": {"items": [{"id": LIST, "name": "Mine", "snapshot_id": "s1"}, {"id": OTHER, "name": "Theirs"}]},
+            f"playlists/{LIST}/items": {"items": [{"item": entry(C, "Third")}, {"item": entry(A, "First")}]},
+            "search": {"tracks": {"items": [entry(C, "Third")], "next": None}},
+        }
+        if path == f"playlists/{OTHER}/items":
+            return Reply(403, {})
+        return Reply(200, pages[path]) if path in pages else Reply(404, {})
+
+    def post(self, url, data=None, timeout=None):
+        self.forms.append(data)
+        return Reply(200, {"access_token": "access", "refresh_token": "again", "expires_in": 3600})
+
+
+@pytest.fixture
+def site():
+    return FakeSpotify()
+
+
+@pytest.fixture
+def music(tmp_path, site):
+    made = spotify.Spotify(Setup(4711, tmp_path, {"client_id": CLIENT}))
+    made._http = made._account._http = site
+    return made
+
+
+def sign_in(music):
+    asked = parse_qs(urlsplit(music.page("/login", {}).to).query)
+    return music.page("/callback", {"state": asked["state"][0], "code": "c"}), asked
+
+
+def test_spotify_signs_in_with_pkce_and_keeps_it(music, site, tmp_path):
+    with pytest.raises(PluginError) as error:
+        music.health()
+    assert error.value.code == "unauthorized"
+    assert "Sign in with Spotify" in music.page("/setup", {}).html
+    back, asked = sign_in(music)
+    assert back.to == "/setup" and asked["redirect_uri"] == ["http://127.0.0.1:4711/callback"]
+    form = site.forms[0]
+    digest = spotify.hashlib.sha256(form["code_verifier"].encode()).digest()
+    assert spotify.base64.urlsafe_b64encode(digest).rstrip(b"=").decode() == asked["code_challenge"][0]
+    assert music.health()["ok"]
+    assert spotify.Account(CLIENT, 1, tmp_path / "account.json").signed_in
+    assert not spotify.Account("1" * 32, 1, tmp_path / "account.json").signed_in, "another app, another sign-in"
+
+
+def test_spotify_refuses_a_sign_in_nobody_started(music):
+    page = music.page("/callback", {"state": "made up", "code": "c"})
+    assert page.status == 400 and not music._account.signed_in
+    assert "<script>" not in music._setup_page("<script>")
+
+
+def test_spotify_reads_the_library_and_own_playlists(music):
+    sign_in(music)
+    songs = {item["id"]: item for item in music.changes("")["upserts"]}
+    assert set(songs) == {A, B, C}
+    assert songs[A]["liked"] is True and "liked" not in songs[C]
+    assert songs[A]["year"] == 2024 and songs[A]["durationMs"] == 180_000
+    lists = music.playlists()
+    assert [(one["name"], one["items"], one["writable"]) for one in lists] == [("Mine", [C, A], False)]
+
+
+def test_spotify_songs_are_matched_by_length_and_name(music, monkeypatch):
+    sign_in(music)
+    right = track("rightrightr", "Third (feat. Somebody)", ["Nobody"], durationMs=181_000)
+    live = track("livelivelil", "Third", ["Nobody"], durationMs=290_000)
+    other = track("otherothero", "Harbour", ["Someone"], durationMs=100_000)
+    monkeypatch.setattr(music._sound, "search", lambda *_: [other, live, right])
+    monkeypatch.setattr(music._sound, "stream", lambda video, *_: {"url": video})
+    assert music.search("third", 5)[0]["id"] == C
+    assert music.stream(C, None, [])["url"] == "rightrightr"
+    monkeypatch.setattr(music._sound, "search", lambda *_: [other])
+    with pytest.raises(PluginError, match="not found on YouTube Music"):
+        music.stream(A, None, [])
+
+
+def test_pages_need_no_token_but_everything_else_does(served, music):
+    call = served(music, token="right")
+    assert call("/changes")[0] == 401
+    with pytest.raises(json.JSONDecodeError):
+        call("/setup")

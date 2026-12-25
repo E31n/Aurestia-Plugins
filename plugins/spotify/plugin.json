@@ -1,0 +1,23 @@
+{
+  "id": "spotify",
+  "name": "Spotify",
+  "version": "0.1.0",
+  "author": "Aurestia plugins",
+  "icon": "music-note",
+  "description": "Your liked songs, albums and playlists, and search. The sound comes from YouTube Music.",
+  "run": [
+    "uv",
+    "run",
+    "--quiet",
+    "main.py"
+  ],
+  "page": "/setup",
+  "settings": [
+    {
+      "key": "client_id",
+      "label": "Client ID",
+      "kind": "text",
+      "help": "Of your own app at developer.spotify.com. The page of this plugin says how to get one."
+    }
+  ]
+}

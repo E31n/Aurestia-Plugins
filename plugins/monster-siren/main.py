@@ -1,29 +1,32 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["requests>=2.32"]
+# ///
 """Monster Siren Records, from the same public address its own site uses."""
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from .catalogue import Catalogue
-from .source import PluginError, Source, track
-from .web import get_json, get_text, session
+from aurestia_plugin.catalogue import Catalogue
+from aurestia_plugin.run import Setup, run
+from aurestia_plugin.source import PluginError, Source, track
+from aurestia_plugin.web import get_json, get_text, session
 
 API = "https://monster-siren.hypergryph.com/api"
 CODECS = {"wav": ("wav", "audio/wav"), "mp3": ("mp3", "audio/mpeg"), "flac": ("flac", "audio/flac")}
 
 
 class MonsterSiren(Source):
-    path = "monster-siren"
     id = "aurestia.monster-siren"
     name = "Monster Siren Records"
     capabilities = ("search", "stream", "lyrics")
     indexable = True
 
-    def __init__(self, folder: Path):
+    def __init__(self, setup: Setup):
         self._http = session()
-        self._songs = Catalogue(folder / "monster-siren.json", self._load)
+        self._songs = Catalogue(setup.data / "catalogue.json", self._load)
 
     def _get(self, path: str, **more: Any) -> Any:
         reply = get_json(self._http, f"{API}/{path}", **more)
@@ -87,3 +90,7 @@ class MonsterSiren(Source):
         if not url:
             return []
         return [{"format": "lrc", "lang": None, "layer": "main", "body": get_text(self._http, url)}]
+
+
+if __name__ == "__main__":
+    run(MonsterSiren)

@@ -1,0 +1,14 @@
+{
+  "id": "youtube-music",
+  "name": "YouTube Music",
+  "version": "0.2.0",
+  "author": "Aurestia plugins",
+  "icon": "play-circle",
+  "description": "Search, similar songs and lyrics. Without an account.",
+  "run": [
+    "uv",
+    "run",
+    "--quiet",
+    "main.py"
+  ]
+}

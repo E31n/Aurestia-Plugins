@@ -1,19 +1,18 @@
 [project]
 name = "aurestia-plugins"
-version = "0.1.0"
-description = "Monster Siren Records, Metal Scar Radio and YouTube Music as sources for Aurestia"
+version = "0.2.0"
+description = "Monster Siren Records, YouTube Music and Spotify for Aurestia"
 requires-python = ">=3.12"
 dependencies = ["requests>=2.32", "yt-dlp", "ytmusicapi>=1.12"]
 
-[project.scripts]
-aurestia-plugins = "aurestia_plugins.__main__:main"
-
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest", "ruff"]
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+[tool.uv]
+package = false
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/aurestia_plugins"]
+[tool.pytest.ini_options]
+pythonpath = ["shared"]
+
+[tool.ruff]
+line-length = 120

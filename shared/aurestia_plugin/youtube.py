@@ -1,4 +1,4 @@
-"""YouTube Music without an account, and Metal Scar Radio, whose songs are published there."""
+"""YouTube Music without an account."""
 
 from __future__ import annotations
 
@@ -6,8 +6,6 @@ import logging
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -15,12 +13,10 @@ import yt_dlp
 from ytmusicapi import YTMusic
 from ytmusicapi.exceptions import YTMusicError
 
-from .catalogue import Catalogue
 from .source import PluginError, Source, track
 
 log = logging.getLogger(__name__)
 VIDEO = re.compile(r"[A-Za-z0-9_-]{11}")
-METAL_SCAR = "UC_wSsatRjjuF1xPlN9mtAPw"
 
 
 def picture(thumbnails: list[dict[str, Any]] | None, side: int = 544) -> str | None:
@@ -106,11 +102,13 @@ class Player:
         }
 
 
-class YouTube(Source):
-    """What both sources share."""
+class YouTubeMusic(Source):
+    id = "aurestia.youtube-music"
+    name = "YouTube Music"
+    capabilities = ("search", "stream", "lyrics", "similar")
 
-    def __init__(self, player: Player):
-        self._player = player
+    def __init__(self) -> None:
+        self._player = Player()
         self._local = threading.local()
 
     @property
@@ -145,6 +143,32 @@ class YouTube(Source):
         )
         return [{"format": "lrc", "lang": None, "layer": "main", "body": body}]
 
+    def search(self, query: str, limit: int) -> list[dict[str, Any]]:
+        if not query.strip():
+            return []
+        found = self._ask("search", query, filter="songs", limit=min(limit, 100))
+        return [made for item in found if (made := song(item))][:limit]
+
+    def track(self, id: str) -> dict[str, Any]:
+        for item in self._ask("get_watch_playlist", id, limit=1)["tracks"]:
+            if item.get("videoId") == id and (
+                made := song(item | {"duration_seconds": seconds_of(item.get("length"))})
+            ):
+                return made
+        raise PluginError("notFound", "no such song")
+
+    def album(self, id: str) -> dict[str, Any]:
+        return {"tracks": album_tracks(self._ask("get_album", id))}
+
+    def artist(self, id: str) -> dict[str, Any]:
+        top = self._ask("get_artist", id).get("songs") or {}
+        return {"tracks": [made for item in top.get("results", []) if (made := song(item))]}
+
+    def similar(self, id: str, limit: int) -> list[dict[str, Any]]:
+        near = self._ask("get_watch_playlist", id, radio=True, limit=min(limit + 1, 100))["tracks"]
+        ids = [item["videoId"] for item in near if item.get("videoId") and item["videoId"] != id][:limit]
+        return [{"id": video, "score": round(1 - place / (len(ids) + 1), 3)} for place, video in enumerate(ids)]
+
 
 def names(people: list[dict[str, Any]] | None) -> list[str]:
     return [person["name"] for person in people or [] if person.get("name")] or ["Unknown artist"]
@@ -166,37 +190,6 @@ def song(item: dict[str, Any], **more: Any) -> dict[str, Any] | None:
     return track(item["videoId"], item["title"], names(item.get("artists")), **(known | more))
 
 
-class YouTubeMusic(YouTube):
-    path = "youtube-music"
-    id = "aurestia.youtube-music"
-    name = "YouTube Music"
-    capabilities = ("search", "stream", "lyrics", "similar")
-
-    def search(self, query: str, limit: int) -> list[dict[str, Any]]:
-        if not query.strip():
-            return []
-        found = self._ask("search", query, filter="songs", limit=min(limit, 100))
-        return [made for item in found if (made := song(item))][:limit]
-
-    def track(self, id: str) -> dict[str, Any]:
-        for item in self._ask("get_watch_playlist", id, limit=1)["tracks"]:
-            if item.get("videoId") == id and (made := song(item | {"duration_seconds": seconds_of(item.get("length"))})):
-                return made
-        raise PluginError("notFound", "no such song")
-
-    def album(self, id: str) -> dict[str, Any]:
-        return {"tracks": album_tracks(self._ask("get_album", id))}
-
-    def artist(self, id: str) -> dict[str, Any]:
-        top = self._ask("get_artist", id).get("songs") or {}
-        return {"tracks": [made for item in top.get("results", []) if (made := song(item))]}
-
-    def similar(self, id: str, limit: int) -> list[dict[str, Any]]:
-        near = self._ask("get_watch_playlist", id, radio=True, limit=min(limit + 1, 100))["tracks"]
-        ids = [item["videoId"] for item in near if item.get("videoId") and item["videoId"] != id][:limit]
-        return [{"id": video, "score": round(1 - place / (len(ids) + 1), 3)} for place, video in enumerate(ids)]
-
-
 def seconds_of(length: str | None) -> int | None:
     if not length or not re.fullmatch(r"[\d:]+", length):
         return None
@@ -215,47 +208,3 @@ def album_tracks(album: dict[str, Any]) -> list[dict[str, Any]]:
         "year": int(year) if year and str(year).isdigit() else None,
     }
     return [made for item in album.get("tracks", []) if (made := song(item, **shared))]
-
-
-class MetalScar(YouTube):
-    path = "metal-scar"
-    id = "aurestia.metal-scar"
-    name = "Metal Scar Radio"
-    capabilities = ("search", "stream", "lyrics")
-    indexable = True
-
-    def __init__(self, player: Player, folder: Path):
-        super().__init__(player)
-        self._songs = Catalogue(folder / "metal-scar.json", self._load)
-
-    def _load(self) -> list[dict[str, Any]]:
-        page = self._ask("get_artist", METAL_SCAR)
-        releases: list[dict[str, Any]] = []
-        for kind in ("albums", "singles"):
-            part = page.get(kind) or {}
-            if part.get("browseId") and part.get("params"):
-                releases += self._ask("get_artist_albums", part["browseId"], part["params"], limit=None)
-            else:
-                releases += part.get("results", [])
-        with ThreadPoolExecutor(3) as pool:
-            albums = list(pool.map(lambda item: album_tracks(self._ask("get_album", item["browseId"])), releases))
-        # A single often comes again on the album. Albums stand first, so theirs stays.
-        out: dict[tuple[str, int], dict[str, Any]] = {}
-        for item in (item for album in albums for item in album):
-            out.setdefault((item["title"].casefold(), item.get("durationMs", 0) // 3000), item)
-        return list(out.values())
-
-    def start(self) -> None:
-        self._songs.refresh()
-
-    def health(self) -> dict[str, Any]:
-        return self._songs.health()
-
-    def search(self, query: str, limit: int) -> list[dict[str, Any]]:
-        return self._songs.search(query, limit)
-
-    def track(self, id: str) -> dict[str, Any]:
-        return self._songs.one(id)
-
-    def changes(self, cursor: str) -> dict[str, Any]:
-        return self._songs.changes(cursor)

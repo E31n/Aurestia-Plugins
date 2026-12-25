@@ -5,8 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
-import sys
 import threading
 import time
 from collections.abc import Callable
@@ -17,14 +15,6 @@ from .source import PluginError
 
 log = logging.getLogger(__name__)
 PAGE = 400
-
-
-def default_folder() -> Path:
-    if sys.platform == "win32":
-        root = Path(os.environ.get("LOCALAPPDATA", Path.home()))
-    else:
-        root = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
-    return root / "aurestia-plugins"
 
 
 class Catalogue:
@@ -59,6 +49,15 @@ class Catalogue:
             self._revision = hashlib.sha256(text.encode()).hexdigest()[:16]
             self._fetched_at = fetched_at
         self._ready.set()
+
+    def forget(self) -> None:
+        """It belongs to somebody who has signed out."""
+        with self._lock:
+            self._tracks = {}
+            self._revision = ""
+            self._fetched_at = 0.0
+        self._ready.clear()
+        self._file.unlink(missing_ok=True)
 
     def refresh(self) -> None:
         """Fetch again if it is old. Returns at once."""
