@@ -131,3 +131,78 @@ test("Spotify signs in, reads the library and plays the same song from YouTube M
   assert.equal(secrets.has("account"), false);
   assert.match(made.page({ path: "/setup", query: {} }), /Sign in with Spotify/);
 });
+
+test("Metal Scar Radio indexes only releases and plays their exact YouTube IDs", async () => {
+  const text = value => ({ runs: [{ text: value }] });
+  const card = id => ({ musicTwoRowItemRenderer: {
+    title: text(id), navigationEndpoint: { browseEndpoint: { browseId: id, pageType: "MUSIC_PAGE_TYPE_ALBUM" } },
+  } });
+  const shelf = (name, contents, more) => ({ musicCarouselShelfRenderer: {
+    contents, header: { musicCarouselShelfBasicHeaderRenderer: {
+      title: text(name), moreContentButton: more && { browseEndpoint: { browseId: more, params: "all" } },
+    } },
+  } });
+  const release = (name, id, title, guest) => ({
+    header: { musicResponsiveHeaderRenderer: {
+      title: text(name), subtitle: text("Album • 2026"), straplineTextOne: text("Metal Scar Radio"),
+      thumbnail: { thumbnails: [{ url: "https://example.test/cover" }] },
+    } },
+    contents: [{ musicShelfRenderer: { contents: [{ musicResponsiveListItemRenderer: {
+      playlistItemData: { videoId: id }, index: text("3"),
+      flexColumns: [
+        { musicResponsiveListItemFlexColumnRenderer: { text: text(title) } },
+        { musicResponsiveListItemFlexColumnRenderer: { text: { runs: guest
+          ? [{ text: "Metal Scar Radio" }, { text: " & " }, { text: guest }] : [] } } },
+      ],
+      fixedColumns: [{ musicResponsiveListItemFixedColumnRenderer: { text: text("2:05") } }],
+    } }] } }],
+  });
+  let broken = false;
+  const { made, store, asked } = await plugin("metal-scar", (url, options) => {
+    const { browseId, params, continuation } = options.body;
+    if (url.includes("/player?")) {
+      assert.equal(options.body.videoId, "BBBBBBBBBBB");
+      return tube(url, options);
+    }
+    assert.match(url, /\/browse\?/);
+    if (browseId === "UC_wSsatRjjuF1xPlN9mtAPw") return [200, {
+      responseContext: { visitorData: "v" },
+      contents: [
+        shelf("Albums", [card("MPRE_A")]),
+        shelf("Singles & EPs", [card("preview")], "expanded"),
+        shelf("Fans might also like", [card("unrelated")]),
+      ],
+    }];
+    if (browseId === "expanded") {
+      assert.equal(params, "all");
+      return [200, { items: [card("MPRE_A"), { continuationItemRenderer: { continuationCommand: { token: "more" } } }] }];
+    }
+    if (continuation === "more") return [200, { items: [card("MPRE_a"), ...(broken ? [card("bad")] : [])] }];
+    if (browseId === "MPRE_A") return [200, release("Soundtrack", "AAAAAAAAAAA", "First song", "Guest")];
+    if (browseId === "MPRE_a") return [200, release("Single", "BBBBBBBBBBB", "Second song")];
+    if (browseId === "bad") return [200, {}];
+    throw Error("Unexpected lookup " + browseId);
+  });
+
+  made.refresh();
+  const batch = made.changes({ cursor: "" });
+  assert.deepEqual(batch.upserts.map(song => song.id), ["AAAAAAAAAAA", "BBBBBBBBBBB"]);
+  assert.equal(made.health().ok, true);
+  assert.deepEqual(made.search({ query: "guest sound", limit: 1 })[0], {
+    id: "AAAAAAAAAAA", title: "First song", artists: ["Metal Scar Radio", "Guest"], album: "Soundtrack",
+    albumArtist: "Metal Scar Radio", trackNo: 3, year: 2026, durationMs: 125000, coverUrl: "https://example.test/cover",
+  });
+  assert.deepEqual(made.track({ id: "BBBBBBBBBBB" }).artists, ["Metal Scar Radio"]);
+  assert.equal(made.changes({ cursor: batch.cursor }).upserts.length, 0);
+  for (const key of store.keys()) assert.match(key, /^[a-z0-9_-]{1,64}$/);
+  made.refresh();
+  assert.equal(asked.length, 5);
+  assert.throws(() => made.stream({ id: "CCCCCCCCCCC" }), { code: "notFound" });
+  assert.equal(made.stream({ id: "BBBBBBBBBBB", accept: ["aac"], maxKbps: 140 }).codec, "aac");
+
+  broken = true;
+  store.get("catalogue").fetchedAt = 0;
+  assert.throws(() => made.refresh(), { code: "unavailable" });
+  assert.deepEqual(made.changes({ cursor: "" }), batch, "a partial refresh must preserve the working catalogue");
+  assert.equal(asked.filter(r => r.body.browseId === "MPRE_A").length, 1);
+});

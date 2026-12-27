@@ -2,11 +2,14 @@
 
 | Plugin | What it brings |
 |---|---|
+| Metal Scar Radio | Arknights: Endfield albums, singles and EPs from YouTube Music |
 | Monster Siren Records | The whole catalogue in the library, lossless sound, lyrics |
 | YouTube Music | Search, similar songs, lyrics where there are some. Without an account |
 | Spotify | Your liked songs, saved albums and own playlists, and search. The sound comes from YouTube Music |
 
 ## Install
+
+[Download the latest ZIPs](https://github.com/E31n/Aurestia-Plugins/releases/latest). Choose one plugin or the all-in-one bundle. Extract the ZIP directly into the folder from step 1, then skip to step 3. Each plugin needs its own folder containing `main.js` and `plugin.json`.
 
 1. In Aurestia: **Settings, Plugins, Open the plugin folder**.
 2. Paste folders from `plugins/` into it.
@@ -15,6 +18,12 @@
 Nothing else has to be installed. `python install.py` copies all of them for you.
 
 A plugin runs in a sandbox: it reaches the sites named in its `plugin.json`, and never your files or other programs.
+
+## Metal Scar Radio
+
+The first refresh reads albums, singles and EPs from the [Metal Scar Radio artist page](https://music.youtube.com/channel/UC_wSsatRjjuF1xPlN9mtAPw). It may take a minute to populate the library. The plugin checks for new releases every 12 hours and reuses individual track lists for up to a week.
+
+Playback uses the YouTube Music ID listed on each release. The plugin works on its own, so you do not need to enable the separate YouTube Music plugin. Availability depends on YouTube Music and your region.
 
 ## Spotify
 

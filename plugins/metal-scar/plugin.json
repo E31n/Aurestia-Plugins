@@ -1,0 +1,13 @@
+{
+  "id": "metal-scar",
+  "name": "Metal Scar Radio",
+  "version": "1.0.0",
+  "author": "Aurestia plugins",
+  "icon": "album",
+  "description": "Browse Metal Scar Radio albums, singles and EPs from YouTube Music in your library.",
+  "main": "main.js",
+  "hosts": [
+    "music.youtube.com",
+    "www.youtube.com"
+  ]
+}
