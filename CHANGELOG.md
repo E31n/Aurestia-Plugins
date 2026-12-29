@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- License original plugin code and tools under MIT and document Android folder imports and third-party content.
+
 - YouTube Music 1.1.0 includes regular YouTube videos in interactive searches. Duplicate IDs favor song metadata. Automatic song matching keeps its music-only search.
 
 ## [1.1.0] - 2026-12-28

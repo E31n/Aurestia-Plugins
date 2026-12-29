@@ -7,7 +7,17 @@
 | YouTube Music | Search songs and general YouTube videos, similar songs and available lyrics. No account required. |
 | Spotify | Your liked songs, saved albums and own playlists, and search. The sound comes from YouTube Music |
 
+## License and third-party content
+
+The original plugin code and tools in this repository are available under the [MIT License](LICENSE). Include the notice when you redistribute them. Third-party names, services, recordings, artwork and lyrics remain subject to their own terms. No music or artwork is included in the plugin downloads.
+
+For a credit correction or removal request, [contact the maintainers](https://github.com/E31n/Aurestia-Plugins/issues) with the affected page or file and a link identifying the work. Keep account details and credentials private.
+
 ## Install
+
+On **Android with Aurestia v0.0.4 or later**, extract the ZIP and choose **Settings → Plugins → Import plugin folder**. Select the individual folder containing `plugin.json` and `main.js`. Review the requested network hosts before you enable the plugin.
+
+### Desktop
 
 [Download the latest ZIPs](https://github.com/E31n/Aurestia-Plugins/releases/latest). Choose one plugin or the all-in-one bundle. Extract the ZIP directly into the folder from step 1, then skip to step 3. Each plugin needs its own folder containing `main.js` and `plugin.json`.
 
