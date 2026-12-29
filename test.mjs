@@ -78,6 +78,57 @@ function tube(url, { body }) {
   throw new Error(url);
 }
 
+test("YouTube search includes regular videos, preserves music metadata and keeps one entry per ID", async () => {
+  const video = (videoId, title) => ({ videoRenderer: {
+    videoId, title: { runs: [{ text: title }] }, ownerText: { runs: [{ text: "Studio" }] },
+    lengthText: { simpleText: "1:02:03" }, thumbnail: { thumbnails: [{ url: "https://i.ytimg.com/a.jpg" }] },
+  } });
+  const { made, asked } = await plugin("youtube-music", (url, { body }) => {
+    assert.equal(body.query, "demo");
+    if (url.startsWith("https://music.youtube.com/")) return [200, { contents: [
+      row("AAAAAAAAAAA", "Song A", "Artist", "3:28"), row("BBBBBBBBBBB", "Song B", "Artist", "4:28"),
+      row("CCCCCCCCCCC", "Song C", "Artist", "4:18"),
+    ] }];
+    assert.ok(url.startsWith("https://www.youtube.com/"));
+    assert.equal(body.context.client.clientName, "WEB");
+    return [200, { contents: { twoColumnSearchResultsRenderer: { primaryContents: [
+      video("AAAAAAAAAAA", "Duplicate"), video("DDDDDDDDDDD", "Interview"), video("DDDDDDDDDDD", "Repeated"),
+      { lockupViewModel: { contentId: "EEEEEEEEEEE", contentType: "LOCKUP_CONTENT_TYPE_VIDEO",
+        metadata: { lockupMetadataViewModel: { title: { content: "Workshop" },
+          metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: [{ text: { content: "Channel" } }] }] } } } },
+        contentImage: { thumbnailViewModel: { overlays: [{ thumbnailBadgeViewModel: { text: "13:04" } }] } },
+      } },
+      { lockupViewModel: { contentId: "playlist", contentType: "LOCKUP_CONTENT_TYPE_PLAYLIST" } },
+      video("bad", "Malformed ID"),
+      { videoRenderer: { videoId: "FFFFFFFFFFF", title: { simpleText: "Later" }, upcomingEventData: {} } },
+    ] } } }];
+  });
+  assert.deepEqual(made.search({ query: "  ", limit: 10 }), []);
+  assert.deepEqual(made.search({ query: "demo", limit: 0 }), []);
+  assert.equal(asked.length, 0);
+  const results = made.search({ query: " demo ", limit: 5 });
+  assert.equal(asked.length, 2);
+  assert.deepEqual(results.map(hit => hit.title), ["Song A", "Interview", "Song B", "Song C", "Workshop"]);
+  assert.deepEqual(results.filter(hit => hit.video).map(hit => [hit.id, hit.artists[0], hit.durationMs]),
+    [["DDDDDDDDDDD", "Studio", 3723000], ["EEEEEEEEEEE", "Channel", 784000]]);
+  assert.equal(results[1].coverUrl, "https://i.ytimg.com/a.jpg");
+  assert.equal(made.search({ query: "demo", limit: 2 }).length, 2);
+  assert.deepEqual(made.search({ query: "demo", limit: 4, songsOnly: true }).map(hit => hit.title), ["Song A", "Song B", "Song C"]);
+  assert.equal(asked.length, 5);
+});
+
+test("YouTube search can return videos alone and survives a failed second service", async () => {
+  for (const status of [200, 503]) {
+    const { made } = await plugin("youtube-music", url => url.startsWith("https://music.youtube.com/")
+      ? [status, { contents: [] }]
+      : [200, { contents: [{ videoRenderer: { videoId: "XXXXXXXXXXX", title: { simpleText: "Talk" } } }] }]);
+    assert.equal(made.search({ query: "demo" })[0].video, true);
+  }
+  const { made } = await plugin("youtube-music", url => url.startsWith("https://music.youtube.com/")
+    ? [200, { contents: [row("AAAAAAAAAAA", "Only song", "Someone", "3:00")] }] : [503, {}]);
+  assert.deepEqual(made.search({ query: "demo", limit: 5 }).map(hit => hit.title), ["Only song"]);
+});
+
 test("YouTube Music tries its second app and keeps to the limit", async () => {
   const { made, asked } = await plugin("youtube-music", tube);
   assert.deepEqual(made.search({ query: "yukitoki", limit: 1 }).map(song => [song.id, song.artists, song.durationMs]), [["AAAAAAAAAAA", ["Someone"], 550_000]]);

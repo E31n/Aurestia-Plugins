@@ -1,4 +1,4 @@
-// YouTube Music: search, similar songs and lyrics. Without an account.
+// YouTube Music and general YouTube video search. Without an account.
 
 // <youtube>
 // YouTube Music without an account. This part is the same in every plugin that plays from there: `python bundle.py`.
@@ -202,8 +202,94 @@ function choose(formats, agent, maxKbps, accept) {
 }
 // </youtube>
 
+// General YouTube search is interactive only. Spotify matching and similar-song
+// lookups continue to use the shared song catalogue.
+function videoResult(entry) {
+  const lockup = entry.metadata?.lockupMetadataViewModel;
+  if (entry.contentType && entry.contentType !== "LOCKUP_CONTENT_TYPE_VIDEO") return null;
+  const id = entry.videoId ?? entry.contentId;
+  const title = entry.title?.simpleText ?? lockup?.title?.content ?? words(entry.title?.runs);
+  if (!/^[\w-]{11}$/.test(id) || !title || entry.unplayableText || entry.isPlayable === false || entry.upcomingEventData) return null;
+  const overlay = first(entry, "thumbnailOverlayTimeStatusRenderer");
+  if (overlay?.style === "LIVE" || overlay?.style === "UPCOMING") return null;
+  const duration = entry.lengthText ?? overlay?.text;
+  const badges = [...every(entry.contentImage, "thumbnailBadgeViewModel")];
+  if (badges.some(badge => ["LIVE", "UPCOMING"].includes(badge.text?.content ?? badge.text))) return null;
+  const durationMs = lengthOf(duration?.simpleText ?? words(duration?.runs))
+    ?? badges.map(badge => lengthOf(badge.text?.content ?? badge.text)).find(Boolean);
+  const byline = entry.ownerText ?? entry.shortBylineText ?? entry.longBylineText;
+  const channel = byline?.simpleText ?? words(byline?.runs);
+  const rows = first(lockup, "metadataRows");
+  const author = channel || rows?.[0]?.metadataParts?.[0]?.text?.content;
+  const thumbnail = entry.thumbnail ?? first(entry.contentImage, "imageViewModel");
+  const url = picture(thumbnail) ?? thumbnail?.sources?.at(-1)?.url;
+  const coverUrl = url?.startsWith("https://") ? url : undefined;
+  return { id, title, artists: author ? [author] : [], durationMs, coverUrl, video: true };
+}
+
+function videos(query, limit) {
+  const version = "2.20260707.01.00";
+  const reply = aurestia.http(`${YOUTUBE}/youtubei/v1/search?prettyPrint=false`, {
+    method: "POST", timeoutMs: 3500,
+    headers: {
+      "content-type": "application/json", "user-agent": APPS.site.agent, origin: YOUTUBE,
+      "x-youtube-client-name": "1", "x-youtube-client-version": version,
+    },
+    body: {
+      context: { client: { clientName: "WEB", clientVersion: version, hl: "en", gl: "US" } },
+      query, params: "EgIQAQ%3D%3D", // Videos, without a Music category constraint.
+    },
+  });
+  if (reply.status === 429) throw aurestia.error("rateLimited", "YouTube wants a break", 60_000);
+  if (!reply.ok) throw aurestia.error("unavailable", `YouTube search answered ${reply.status}`);
+  const page = reply.json();
+  const results = page.contents?.twoColumnSearchResultsRenderer?.primaryContents ?? page.contents;
+  const found = new Map();
+  for (const kind of ["videoRenderer", "lockupViewModel", "compactVideoRenderer"]) {
+    for (const entry of every(results, kind)) {
+      const video = videoResult(entry);
+      if (video && !found.has(video.id)) found.set(video.id, video);
+      if (found.size >= limit) return [...found.values()];
+    }
+  }
+  return [...found.values()];
+}
+
+function search({ query, limit = 40, songsOnly = false }) {
+  query = query.trim();
+  if (!query || limit <= 0) return [];
+  if (songsOnly) return youtube.search(query, limit);
+  let songs = [], other = [], failure;
+  try {
+    songs = youtube.search(query, limit);
+  } catch (error) {
+    if (error.code === "rateLimited") throw error;
+    failure = error;
+  }
+  if (limit === 1 && songs.length) return songs;
+  try {
+    const seen = new Set(songs.map(song => song.id));
+    other = videos(query, limit).filter(video => !seen.has(video.id));
+  } catch (error) {
+    if (!songs.length) throw failure ?? error;
+  }
+  if (!other.length && failure) throw failure;
+  // Keep videos discoverable even in Aurestia's five-row All preview.
+  const mixed = [];
+  let song = 0, video = 0;
+  while (mixed.length < limit && (song < songs.length || video < other.length)) {
+    if (video < other.length && (song === songs.length || mixed.length % 3 === 1)) {
+      mixed.push(other[video++]);
+    } else {
+      mixed.push(songs[song++]);
+    }
+  }
+  return mixed;
+}
+
 export default {
-  search: ({ query, limit }) => youtube.search(query, limit),
+  videoSearch: true,
+  search,
   track: ({ id }) => youtube.track(id),
   stream: song => youtube.stream(song),
   lyrics: ({ id }) => youtube.lyrics(id),

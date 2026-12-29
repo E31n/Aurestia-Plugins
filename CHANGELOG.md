@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- YouTube Music 1.1.0 includes regular YouTube videos in interactive searches. Duplicate IDs favor song metadata. Automatic song matching keeps its music-only search.
+
 ## [1.1.0] - 2026-12-28
 
 - Added Metal Scar Radio 1.0.0 as a standalone plugin and included it in the all-in-one ZIP. It indexes album, single and EP metadata from YouTube Music and uses the matching track IDs for playback.

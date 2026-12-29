@@ -1,10 +1,10 @@
 {
   "id": "youtube-music",
   "name": "YouTube Music",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Aurestia plugins",
   "icon": "play-circle",
-  "description": "Search, similar songs and lyrics. Without an account.",
+  "description": "Search songs and YouTube videos, find similar songs and lyrics. No account required.",
   "main": "main.js",
   "hosts": [
     "music.youtube.com",

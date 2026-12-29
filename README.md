@@ -4,7 +4,7 @@
 |---|---|
 | Metal Scar Radio | Arknights: Endfield albums, singles and EPs from YouTube Music |
 | Monster Siren Records | The whole catalogue in the library, lossless sound, lyrics |
-| YouTube Music | Search, similar songs, lyrics where there are some. Without an account |
+| YouTube Music | Search songs and general YouTube videos, similar songs and available lyrics. No account required. |
 | Spotify | Your liked songs, saved albums and own playlists, and search. The sound comes from YouTube Music |
 
 ## Install
