@@ -15,6 +15,16 @@ For a credit correction or removal request, [contact the maintainers](https://gi
 
 ## Install
 
+In Aurestia **v0.1.0 stable or later**, open **Settings → Plugins** on desktop or Android. Browse `https://github.com/E31n/Aurestia-Plugins`, switch on the plugin you want, and review its author and requested network hosts before installing. Switch it off in the list of installed plugins to disable it. Adding a repository alone does not install or run any code.
+
+### Publish a catalog
+
+Put each script in `plugins/<id>/` beside its `plugin.json`. Run `python bundle.py --check`, then `python catalog.py 1.2.0 --out dist` with your release version. Upload `aurestia.plugin`, the individual ZIPs, the license and optionally the combined ZIP as assets of the same latest stable GitHub release. The app reads the catalog from the release assets, so a file on the default branch alone is insufficient.
+
+The catalog is UTF-8 JSON. Schema 1 requires `schemaVersion` (1), a numeric `version` such as `1.2.0`, and a `plugins` array. Each entry has `id`, `title`, `author`, `description`, `version`, `hosts`, `asset` (a ZIP filename) and `sha256` (64 lowercase hex digits). The ZIP contains exactly `<id>/plugin.json` and `<id>/main.js`. Titles and permissions must match the packaged manifest. A checksum verifies the download, not the reputation of the author.
+
+### Manual install
+
 On **Android with Aurestia v0.0.4 or later**, extract the ZIP and choose **Settings → Plugins → Import plugin folder**. Select the individual folder containing `plugin.json` and `main.js`. Review the requested network hosts before you enable the plugin.
 
 ### Desktop
